@@ -72,12 +72,12 @@
 </div>
 <div id="sc" class="show">
   <h2>Sound check</h2>
-  <p id="scmsg">A beep and a voice will play. Make sure the volume is up and the ring/silent switch is not on silent.</p>
-  <p class="warn" id="scwarn">No sound? Flip the side switch so no orange shows, raise the volume, then play again.</p>
+  <p id="scmsg">A beep will play. Make sure the volume is up and the ring/silent switch is not on silent. Voice alerts can still be heard with the switch on, but the beeps cannot.</p>
+  <p class="warn" id="scwarn">No beep? Flip the side switch so no orange shows, raise the volume, then play again.</p>
   <div>
-    <button id="scplay">Play sound</button>
-    <button id="scyes" style="display:none">I heard it - Continue</button>
-    <button id="scno" style="display:none">Did not hear</button>
+    <button id="scplay">Play beep</button>
+    <button id="scyes" style="display:none">I heard the beep - Continue</button>
+    <button id="scno" style="display:none">Did not hear the beep</button>
     <button id="scskip" style="display:none">Start without sound</button>
   </div>
 </div>
@@ -175,7 +175,6 @@ function showSoundCheck() { $("sc").classList.add("show"); }
 function playTest() {
   unlockAudio();
   beep([[880,300],[1320,300]]);
-  setTimeout(() => speak("Sound check"), 900);
   $("scplay").textContent = "Play again";
   for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
 }
