@@ -32,9 +32,21 @@
     #phase { font-size: 8vw; }
     #time { font-size: min(30vw, 30vh); }
     #alert { font-size: 8vw; }
-    #steps { font-size: 4vw; }
+    #sc { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 10; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; gap: 16px; }
+  #sc.show { display: flex; }
+  #sc h2 { margin: 0; font-size: 28px; }
+  #sc p { margin: 0; font-size: 18px; max-width: 28em; }
+  #sc .warn { color: #FFEB3B; font-weight: bold; display: none; }
+  #sc button { font-size: 22px; padding: 16px 28px; margin: 4px; }
+  #steps { font-size: 4vw; }
   }
   @media (max-width: 700px) { #bar button { flex: 1 1 28%; padding: 12px 6px; font-size: 15px; } #bar .sp { display: none; } }
+  #sc { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 10; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; gap: 16px; }
+  #sc.show { display: flex; }
+  #sc h2 { margin: 0; font-size: 28px; }
+  #sc p { margin: 0; font-size: 18px; max-width: 28em; }
+  #sc .warn { color: #FFEB3B; font-weight: bold; display: none; }
+  #sc button { font-size: 22px; padding: 16px 28px; margin: 4px; }
   #steps { white-space: pre-line; font-size: 1.3vw; color: #ddd; padding-bottom: 16px; }
 </style>
 </head>
@@ -57,6 +69,18 @@
     <div id="steps"></div>
   </div>
   <button id="tap">START</button>
+</div>
+<div id="sc">
+  <h2>Sound check</h2>
+  <p id="scmsg">A beep and a voice will play. Make sure the volume is up and the ring/silent switch is not on silent.</p>
+  <p class="warn" id="scwarn">No sound? Flip the side switch so no orange shows, raise the volume, then play again.</p>
+  <div>
+    <button id="scplay">Play sound</button>
+    <button id="scyes" style="display:none">I heard it - Start</button>
+    <button id="scno" style="display:none">Did not hear</button>
+    <button id="scskip" style="display:none">Start without sound</button>
+  </div>
+</div>
 </div>
 <script>
 const PROTOCOLS = {
@@ -146,8 +170,22 @@ function startPhase(i) {
   if (i > 0) beep(CHIME); else beep([[1200,300]]);
   lockInputs(true); lockScreen();
 }
+let soundOk = false;
+function showSoundCheck() { $("sc").classList.add("show"); }
+function playTest() {
+  unlockAudio();
+  beep([[880,300],[1320,300]]);
+  setTimeout(() => speak("Sound check"), 900);
+  $("scplay").textContent = "Play again";
+  for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
+}
+$("scplay").onclick = playTest;
+$("scyes").onclick = () => { soundOk = true; $("sc").classList.remove("show"); toggle(); };
+$("scno").onclick = () => { $("scwarn").style.display = "block"; $("scskip").style.display = "inline-block"; };
+$("scskip").onclick = () => { soundOk = true; $("sc").classList.remove("show"); toggle(); };
 function toggle() {
   unlockAudio();
+  if (idx === -1 && !soundOk) return showSoundCheck();
   if (idx === -1) return startPhase(0);
   if (idx >= PROTOCOLS[duty].length) return;
   if (running && PROTOCOLS[duty][idx][2] === "action") return startPhase(idx + 1);
