@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -23,6 +23,12 @@
   #custom.show { display: flex; }
   #custom label { background: #222; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
   #custom input { width: 3.2em; font-size: 16px; text-align: center; }
+  #sc { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 10; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; gap: 16px; }
+  #sc.show { display: flex; }
+  #sc h2 { margin: 0; font-size: 28px; }
+  #sc p { margin: 0; font-size: 18px; max-width: 28em; }
+  #sc .warn { color: #FFEB3B; font-weight: bold; display: none; }
+  #sc button { font-size: 22px; padding: 16px 28px; margin: 4px; }
   #steps { white-space: pre-line; font-size: 1.3vw; color: #ddd; padding-bottom: 16px; }
 </style>
 </head>
@@ -43,6 +49,16 @@
     <div id="time">--:--</div>
     <div id="alert">Press Start (Space) to begin</div>
     <div id="steps"></div>
+  </div>
+<div id="sc">
+  <h2>Sound check</h2>
+  <p>A beep and a voice will play. Make sure speakers are on, volume is up, and the browser tab is not muted.</p>
+  <p class="warn" id="scwarn">No sound? Check volume, output device and tab mute, then play again.</p>
+  <div>
+    <button id="scplay">Play sound</button>
+    <button id="scyes" style="display:none">I heard it - Start</button>
+    <button id="scno" style="display:none">Did not hear</button>
+    <button id="scskip" style="display:none">Start without sound</button>
   </div>
 </div>
 <script>
@@ -114,7 +130,20 @@ function startPhase(i) {
   if (i > 0) beep(CHIME); else beep([[1200,300]]);
   lockInputs(true);
 }
+let soundOk = false;
+function playTest() {
+  beep([[880,300],[1320,300]]);
+  setTimeout(() => speak("Sound check"), 900);
+  $("scplay").textContent = "Play again";
+  for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
+}
+function closeCheck() { soundOk = true; $("sc").classList.remove("show"); toggle(); }
+$("scplay").onclick = playTest;
+$("scyes").onclick = closeCheck;
+$("scskip").onclick = closeCheck;
+$("scno").onclick = () => { $("scwarn").style.display = "block"; $("scskip").style.display = "inline-block"; };
 function toggle() {
+  if (idx === -1 && !soundOk) { $("sc").classList.add("show"); return; }
   if (idx === -1) return startPhase(0);
   if (idx >= PROTOCOLS[duty].length) return;
   if (running && PROTOCOLS[duty][idx][2] === "action") return startPhase(idx + 1);
@@ -191,7 +220,7 @@ $("go").onclick = e => { toggle(); e.target.blur(); };
 $("reset").onclick = reset; $("full").onclick = fullscreen;
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
-  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  if (e.code === "Space") { e.preventDefault(); if (!$("sc").classList.contains("show")) toggle(); }
   else if (e.key === "f" || e.key === "F") fullscreen();
 });
 buildCustom(); reset(); tick();
