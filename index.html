@@ -70,13 +70,13 @@
   </div>
   <button id="tap">START</button>
 </div>
-<div id="sc">
+<div id="sc" class="show">
   <h2>Sound check</h2>
   <p id="scmsg">A beep and a voice will play. Make sure the volume is up and the ring/silent switch is not on silent.</p>
   <p class="warn" id="scwarn">No sound? Flip the side switch so no orange shows, raise the volume, then play again.</p>
   <div>
     <button id="scplay">Play sound</button>
-    <button id="scyes" style="display:none">I heard it - Start</button>
+    <button id="scyes" style="display:none">I heard it - Continue</button>
     <button id="scno" style="display:none">Did not hear</button>
     <button id="scskip" style="display:none">Start without sound</button>
   </div>
@@ -180,9 +180,9 @@ function playTest() {
   for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
 }
 $("scplay").onclick = playTest;
-$("scyes").onclick = () => { soundOk = true; $("sc").classList.remove("show"); toggle(); };
+$("scyes").onclick = () => { soundOk = true; $("sc").classList.remove("show"); };
 $("scno").onclick = () => { $("scwarn").style.display = "block"; $("scskip").style.display = "inline-block"; };
-$("scskip").onclick = () => { soundOk = true; $("sc").classList.remove("show"); toggle(); };
+$("scskip").onclick = () => { soundOk = true; $("sc").classList.remove("show"); };
 function toggle() {
   unlockAudio();
   if (idx === -1 && !soundOk) return showSoundCheck();

@@ -50,13 +50,13 @@
     <div id="alert">Press Start (Space) to begin</div>
     <div id="steps"></div>
   </div>
-<div id="sc">
+<div id="sc" class="show">
   <h2>Sound check</h2>
   <p>A beep and a voice will play. Make sure speakers are on, volume is up, and the browser tab is not muted.</p>
   <p class="warn" id="scwarn">No sound? Check volume, output device and tab mute, then play again.</p>
   <div>
     <button id="scplay">Play sound</button>
-    <button id="scyes" style="display:none">I heard it - Start</button>
+    <button id="scyes" style="display:none">I heard it - Continue</button>
     <button id="scno" style="display:none">Did not hear</button>
     <button id="scskip" style="display:none">Start without sound</button>
   </div>
@@ -137,7 +137,7 @@ function playTest() {
   $("scplay").textContent = "Play again";
   for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
 }
-function closeCheck() { soundOk = true; $("sc").classList.remove("show"); toggle(); }
+function closeCheck() { soundOk = true; $("sc").classList.remove("show"); }
 $("scplay").onclick = playTest;
 $("scyes").onclick = closeCheck;
 $("scskip").onclick = closeCheck;
