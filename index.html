@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#333333">
+<title>UL 710 Cooking Test Timer</title>
+<style>
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; font-family: Segoe UI, Arial, sans-serif; color: #fff; }
+  #app { height: 100%; height: 100dvh; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: flex; flex-direction: column; background: #333; transition: background .15s; }
+  #app.action { background: #1565C0; }
+  #app.cook { background: #2E7D32; }
+  #app.done { background: #444; }
+  #app.flash { background: #C62828 !important; }
+  #bar { display: flex; gap: 8px; padding: 10px; flex-wrap: wrap; align-items: center; }
+  #bar .sp { flex: 1; }
+  button { font-size: 16px; padding: 10px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #222; color: #fff; }
+  button.sel { background: #FF8F00; font-weight: bold; }
+  #main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  #phase { font-size: 4.8vw; font-weight: bold; }
+  #time { font-size: min(25.6vw, 40vh); font-weight: bold; font-family: Consolas, monospace; line-height: 1; }
+  #alert { font-size: 4vw; font-weight: bold; color: #FFEB3B; min-height: 1.2em; }
+  #custom { display: none; gap: 14px; padding: 0 10px 8px; flex-wrap: wrap; align-items: center; }
+  #custom.show { display: flex; }
+  #custom label { background: #222; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
+  #custom input { width: 3.2em; font-size: 16px; text-align: center; }
+  #tap { margin: 0 12px 14px; padding: 22px; font-size: 26px; font-weight: bold; border-radius: 14px; background: #FF8F00; color: #000; touch-action: manipulation; }
+  @media (orientation: portrait) {
+    #phase { font-size: 8vw; }
+    #time { font-size: min(30vw, 30vh); }
+    #alert { font-size: 8vw; }
+    #steps { font-size: 4vw; }
+  }
+  @media (max-width: 700px) { #bar button { flex: 1 1 28%; padding: 12px 6px; font-size: 15px; } #bar .sp { display: none; } }
+  #steps { white-space: pre-line; font-size: 1.3vw; color: #ddd; padding-bottom: 16px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <button id="medium" class="sel">Medium Duty</button>
+    <button id="heavy">Heavy Duty</button>
+    <button id="custom-btn">Custom</button>
+    <span class="sp"></span>
+    <button id="go">Start / Pause</button>
+    <button id="reset">Reset</button>
+    <button id="full">Full screen</button>
+  </div>
+  <div id="custom"></div>
+  <div id="main">
+    <div id="phase">READY</div>
+    <div id="time">--:--</div>
+    <div id="alert">Tap START to begin</div>
+    <div id="steps"></div>
+  </div>
+  <button id="tap">START</button>
+</div>
+<script>
+const PROTOCOLS = {
+  medium: [["PLACE PATTIES",60,"action"],["COOK",270,"cook"],["FLIP PATTIES",60,"action"],["COOK",270,"cook"]],
+  heavy:  [["PLACE PATTIES",90,"action"],["COOK",210,"cook"],["FLIP PATTIES",90,"action"],["COOK",210,"cook"]],
+  custom: [["PLACE PATTIES",60,"action"],["COOK",270,"cook"],["FLIP PATTIES",60,"action"],["COOK",270,"cook"]]
+};
+const $ = id => document.getElementById(id);
+const app = $("app");
+let duty = "medium", idx = -1, running = false, end = 0, remaining = 0, fired = new Set(), actx;
+
+const fmt = s => { s = Math.ceil(s); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
+
+let wakeLock = null;
+async function lockScreen() {
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+function unlockScreen() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && running) lockScreen(); });
+function unlockAudio() {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume();
+  if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+}
+function updateTap() {
+  const ph = PROTOCOLS[duty], b = $("tap");
+  if (idx === -1) b.textContent = "START";
+  else if (idx >= ph.length) b.textContent = "DONE - TAP RESET";
+  else if (!running) b.textContent = "RESUME";
+  else b.textContent = ph[idx][2] === "action" ? "DONE - NEXT STEP" : "PAUSE";
+}
+function beep(seq) {
+  if (actx && actx.state === "suspended") actx.resume();
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  let t = actx.currentTime;
+  for (const [f, d] of seq) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f; o.type = "square"; g.gain.value = 0.25;
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + d/1000);
+    t += d/1000 + 0.08;
+  }
+}
+function setClass(c) { app.className = c; }
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+function say(n) {
+  if (n >= 60 && n % 60 === 0) { const m = n / 60; return m + (m === 1 ? " minute" : " minutes"); }
+  return n + " seconds";
+}
+function alertNow(text, speech, seq) {
+  $("alert").textContent = text;
+  app.classList.add("flash");
+  setTimeout(() => app.classList.remove("flash"), 400);
+  if (speech) speak(speech); else beep(seq);
+}
+const CHIME = [[660,200],[880,200],[1320,450]];
+function reset() {
+  running = false; idx = -1; unlockScreen();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  lockInputs(false);
+  setClass("");
+  $("phase").textContent = "READY"; $("time").textContent = "--:--";
+  $("alert").textContent = "Tap START to begin";
+  $("steps").textContent = PROTOCOLS[duty].map(p => `${p[0]} ${fmt(p[1])}`).join("\n");
+}
+function startPhase(i) {
+  idx = i;
+  const ph = PROTOCOLS[duty];
+  if (i >= ph.length) {
+    running = false; setClass("done"); unlockScreen();
+    $("phase").textContent = "TEST COMPLETE"; $("time").textContent = "DONE";
+    $("alert").textContent = "Test complete"; $("steps").textContent = "";
+    beep(CHIME);
+    return;
+  }
+  const [label, secs, kind] = ph[i];
+  fired = new Set(); remaining = secs; end = performance.now() + secs*1000; running = true;
+  setClass(kind);
+  $("phase").textContent = label; $("time").textContent = fmt(secs);
+  $("alert").textContent = ""; $("steps").textContent = `Step ${i+1} of ${ph.length}`;
+  if (i > 0) beep(CHIME); else beep([[1200,300]]);
+  lockInputs(true); lockScreen();
+}
+function toggle() {
+  unlockAudio();
+  if (idx === -1) return startPhase(0);
+  if (idx >= PROTOCOLS[duty].length) return;
+  if (running && PROTOCOLS[duty][idx][2] === "action") return startPhase(idx + 1);
+  if (running) { running = false; remaining = Math.max(0, (end - performance.now())/1000); $("alert").textContent = "PAUSED"; }
+  else { end = performance.now() + remaining*1000; running = true; $("alert").textContent = ""; }
+}
+function checkAlerts(left, total, kind) {
+  const marks = kind === "action"
+    ? [[Math.round(total/2), "HALFWAY"], [10, "10 SECONDS"]]
+    : [[60, "1 MINUTE LEFT"], [30, "30 SECONDS LEFT"], [10, "10"]];
+  for (const [t, text] of marks)
+    if (left <= t && t < total && !fired.has(t)) {
+      fired.add(t);
+      alertNow(text, t === 10 && kind === "cook" ? "10" : say(t) + " remaining");
+    }
+  if (left <= 5) {
+    const n = Math.ceil(left), key = "c" + n;
+    if (n >= 1 && !fired.has(key) && total > 5) {
+      fired.add(key); $("alert").textContent = n; beep([[n > 1 ? 1500 : 1800, 150]]);
+    }
+  }
+}
+function buildCustom() {
+  const box = $("custom");
+  box.innerHTML = "";
+  PROTOCOLS.custom.forEach((p, i) => {
+    const l = document.createElement("label");
+    l.append(p[0] + " ");
+    for (const [unit, val] of [["min", Math.floor(p[1]/60)], ["sec", p[1] % 60]]) {
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = 0; inp.value = val; inp.dataset.i = i; inp.dataset.unit = unit;
+      inp.oninput = readCustom;
+      l.append(inp, " " + unit + " ");
+    }
+    box.append(l);
+  });
+}
+function readCustom() {
+  const secs = [0, 0, 0, 0];
+  document.querySelectorAll("#custom input").forEach(inp => {
+    const v = Math.max(0, parseInt(inp.value) || 0);
+    secs[+inp.dataset.i] += inp.dataset.unit === "min" ? v * 60 : v;
+  });
+  secs.forEach((s, i) => PROTOCOLS.custom[i][1] = Math.max(1, s));
+  if (idx === -1) reset();
+}
+function lockInputs(lock) {
+  document.querySelectorAll("#custom input").forEach(i => i.disabled = lock);
+}
+function tick() {
+  updateTap();
+  if (running && idx >= 0 && idx < PROTOCOLS[duty].length) {
+    const [, total, kind] = PROTOCOLS[duty][idx];
+    const left = (end - performance.now())/1000;
+    if (left <= 0) startPhase(idx + 1);
+    else { $("time").textContent = fmt(left); checkAlerts(left, total, kind); }
+  }
+  requestAnimationFrame(tick);
+}
+function setDuty(d) {
+  duty = d;
+  $("medium").classList.toggle("sel", d === "medium");
+  $("heavy").classList.toggle("sel", d === "heavy");
+  $("custom-btn").classList.toggle("sel", d === "custom");
+  $("custom").classList.toggle("show", d === "custom");
+  reset();
+}
+function fullscreen() {
+  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+}
+$("medium").onclick = () => setDuty("medium");
+$("heavy").onclick = () => setDuty("heavy");
+$("custom-btn").onclick = () => setDuty("custom");
+$("go").onclick = e => { toggle(); e.target.blur(); };
+$("tap").onclick = e => { if (idx >= PROTOCOLS[duty].length) return; toggle(); };
+if (!document.documentElement.requestFullscreen) $("full").style.display = "none";
+$("reset").onclick = reset; $("full").onclick = fullscreen;
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  else if (e.key === "f" || e.key === "F") fullscreen();
+});
+buildCustom(); reset(); tick();
+</script>
+</body>
+</html>
+
