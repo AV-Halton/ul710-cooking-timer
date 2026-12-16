@@ -52,7 +52,7 @@
   </div>
 <div id="sc" class="show">
   <h2>Sound check</h2>
-  <p>A beep and a voice will play. Make sure speakers are on, volume is up, and the browser tab is not muted.</p>
+  <p>A beep will play. Make sure speakers are on, volume is up, and the browser tab is not muted.</p>
   <p class="warn" id="scwarn">No sound? Check volume, output device and tab mute, then play again.</p>
   <div>
     <button id="scplay">Play sound</button>
@@ -85,27 +85,15 @@ function beep(seq) {
   }
 }
 function setClass(c) { app.className = c; }
-function speak(text) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.rate = 1.05;
-  speechSynthesis.speak(u);
-}
-function say(n) {
-  if (n >= 60 && n % 60 === 0) { const m = n / 60; return m + (m === 1 ? " minute" : " minutes"); }
-  return n + " seconds";
-}
 function alertNow(text, speech, seq) {
   $("alert").textContent = text;
   app.classList.add("flash");
   setTimeout(() => app.classList.remove("flash"), 400);
-  if (speech) speak(speech); else beep(seq);
+  beep(seq);
 }
 const CHIME = [[660,200],[880,200],[1320,450]];
 function reset() {
   running = false; idx = -1;
-  if (window.speechSynthesis) speechSynthesis.cancel();
   lockInputs(false);
   setClass("");
   $("phase").textContent = "READY"; $("time").textContent = "--:--";
@@ -133,7 +121,6 @@ function startPhase(i) {
 let soundOk = false;
 function playTest() {
   beep([[880,300],[1320,300]]);
-  setTimeout(() => speak("Sound check"), 900);
   $("scplay").textContent = "Play again";
   for (const id of ["scyes", "scno"]) $(id).style.display = "inline-block";
 }
@@ -157,7 +144,7 @@ function checkAlerts(left, total, kind) {
   for (const [t, text] of marks)
     if (left <= t && t < total && !fired.has(t)) {
       fired.add(t);
-      alertNow(text, t === 10 && kind === "cook" ? "10" : say(t) + " remaining");
+      alertNow(text, null, t === 10 || t === 30 ? [[1100,250],[1100,250]] : [[900,400]]);
     }
   if (left <= 5) {
     const n = Math.ceil(left), key = "c" + n;
